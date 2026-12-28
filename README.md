@@ -14,8 +14,9 @@ Every push to any branch runs `.github/workflows/ci.yml`:
 2. It builds them for the browser and opens each one in headless Chromium, on WebGPU and WebGL 2,
    at desktop and phone size.
 3. If all of that passes, it deploys the site to the Cloudflare Pages project `browser-party-games`.
-   `main` goes to the project's main address and every other branch to a preview address of its own,
-   `<branch>.<project address>`. The address is in the summary of the run and on the pull request.
+   `main` goes to <https://browser-party-games.pages.dev> and every other branch to a preview address
+   of its own, `https://<branch>.browser-party-games.pages.dev`. The address is in the summary of the
+   run and on the pull request.
 
 Previews are public to anyone with the address.
 
