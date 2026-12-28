@@ -1,0 +1,12 @@
+{
+  "name": "party-games-web-tests",
+  "private": true,
+  "type": "module",
+  "description": "Opens every game of build/site in headless Chromium",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

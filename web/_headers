@@ -1,0 +1,6 @@
+# Cloudflare Pages reads this file from the deploy root. The file names stay the same across builds,
+# so browsers have to ask whether a file changed; an unchanged one costs an empty answer.
+/*
+  Cache-Control: public, no-cache
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

@@ -1,0 +1,106 @@
+# Runs for every push to any branch.
+#   build:   builds the games for the desktop and for the browser and tests both (scripts/check.sh)
+#   deploy:  uploads the site to Cloudflare Pages: main to the main address, any other branch to
+#            its own preview address. The address is in the run's summary and on the pull request.
+# deploy needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (README.md).
+# Without them it is skipped with a notice.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PAGES_PROJECT: browser-party-games
+  WRANGLER_VERSION: "4.177.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.conan2/p
+            ~/.cargo/bin/naga
+            ~/emsdk
+          key: tools-${{ runner.os }}-${{ hashFiles('scripts/setup.sh', 'conan.lock', 'conanfile.py', 'profiles/emscripten') }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/setup.sh
+      - name: Playwright
+        working-directory: tests/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - run: scripts/check.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: build/site
+      - name: Upload what the games showed
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-pictures
+          path: |
+            build/launch-test/*.png
+            build/desktop-release/render-tests/**/*.png
+          if-no-files-found: ignore
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
+      url: ${{ steps.pages.outputs.pages-deployment-alias-url || steps.pages.outputs.deployment-url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check for the secrets
+        id: setup
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; nothing was deployed. See README.md."
+          fi
+          # Branch names may hold characters that mean something to a shell.
+          echo "branch=$(printf %s "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9/_.-' '-')" >> "$GITHUB_OUTPUT"
+      - if: steps.setup.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - name: Create the Pages project on the first run
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          npx -y "wrangler@$WRANGLER_VERSION" pages project list --json > projects.json
+          grep -q "\"$PAGES_PROJECT\"" projects.json ||
+            npx -y "wrangler@$WRANGLER_VERSION" pages project create "$PAGES_PROJECT" --production-branch=main
+      - name: Deploy
+        id: pages
+        if: steps.setup.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: pages deploy site --project-name=${{ env.PAGES_PROJECT }} --branch=${{ steps.setup.outputs.branch }}
+      - name: Show the address
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          ALIAS: ${{ steps.pages.outputs.pages-deployment-alias-url }}
+          URL: ${{ steps.pages.outputs.deployment-url }}
+        run: echo "Play it at ${ALIAS:-$URL}" >> "$GITHUB_STEP_SUMMARY"
