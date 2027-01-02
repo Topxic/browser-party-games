@@ -21,7 +21,8 @@ for (const name of names.sort()) {
   const { title, description } = JSON.parse(await readFile(join(root, 'games', name, 'game.json'), 'utf8'));
   await mkdir(join(to, name));
   await cp(join(from, `${name}.html`), join(to, name, 'index.html'));
-  for (const type of ['js', 'wasm', 'data']) await cp(join(from, `${name}.${type}`), join(to, name, `${name}.${type}`));
+  // A game without shaders has no .data.
+  for (const type of ['js', 'wasm', 'data'].filter((type) => existsSync(join(from, `${name}.${type}`)))) await cp(join(from, `${name}.${type}`), join(to, name, `${name}.${type}`));
   links.push(`<a class="game" href="${name}/"><strong>${escape(title)}</strong>${escape(description)}</a>`);
 }
 

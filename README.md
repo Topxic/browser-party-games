@@ -4,7 +4,10 @@ Party games for phones and desktops that run in the browser, written in C++ on
 [plr-engine](https://github.com/Topxic/plr-engine) and compiled to WebAssembly. They draw with
 WebGPU, or with WebGL 2 where there is none.
 
-So far there is one placeholder, `hello`, which shows that the build and the deploy work.
+- `race`: build a creature from bones and muscles, train a small network to run and to jump with it,
+  and race it over a course with gaps against the computer's creatures. A tap makes it jump. Coins
+  pay for body parts and training. One player so far; several players are the plan.
+- `hello`: a placeholder that shows that the build and the deploy work.
 
 ## From a change to a page
 
@@ -50,10 +53,17 @@ A game is a folder in `games/`. The build, the tests and the start page find it 
 | `main.cpp` | Connects the rules to the screen and the input (`plr::platform::App`). `GAME_DIR` is the game's folder, on the desktop and in the browser. |
 | `Game.h` | The rules, without drawing or input, so that they can be tested, and run on a server in a multiplayer game. |
 | `tests.cpp` | Tests of the rules ([doctest](https://github.com/doctest/doctest)). Optional. |
-| `shaders/` | GLSL 450. Every shader is checked for all three graphics APIs. |
+| `shaders/` | GLSL 450. Optional. Every shader is checked for all three graphics APIs. |
+| `extra.cmake` | More targets that only this game needs. Optional. |
 | `game.json` | Title and description for the start page. |
 
 `tests/golden/<game>.png` is the picture the game shows after 60 frames. To create or update it, run
 `PLR_UPDATE_GOLDEN=1 scripts/check.sh` and look at the result before you commit it.
+
+Games can use [Box2D](https://box2d.org) for 2D physics.
+
+In `race`, training gives the same result on every machine, natively and in the browser. After a change
+of its physics, network, training or rivals, run `build/desktop-release/race_rivals games/race/Rivals.h`,
+which trains the computer's creatures again, and put the new number into the test that fails.
 
 The engine is pinned by `PLR_ENGINE_COMMIT` in `CMakeLists.txt`.

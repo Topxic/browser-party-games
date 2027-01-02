@@ -9,7 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # The engine, at a pinned commit so that every build uses the same one. To move to a newer engine,
 # change the commit; if the engine's conanfile.py changed, copy its versions and its conan.lock here.
 # To work on both at once, pass -DPLR_ENGINE_DIR=/path/to/plr-engine.
-set(PLR_ENGINE_COMMIT 0ea9b15be783286acba982a483ab5daf910fb2b6 CACHE STRING "plr-engine commit to fetch when PLR_ENGINE_DIR is empty")
+set(PLR_ENGINE_COMMIT f2aa352c2dee5a97253e980d8e23f5c52889cf37 CACHE STRING "plr-engine commit to fetch when PLR_ENGINE_DIR is empty")
 set(PLR_ENGINE_DIR "" CACHE PATH "plr-engine checkout to build against (overrides PLR_ENGINE_COMMIT)")
 
 set(PLR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -18,16 +18,22 @@ if(NOT EMSCRIPTEN)
     set(PLR_BUILD_TESTING_SUPPORT ON CACHE BOOL "" FORCE) # plr-golden, plr_add_render_test
 endif()
 
+include(FetchContent)
 if(PLR_ENGINE_DIR)
     add_subdirectory(${PLR_ENGINE_DIR} plr-engine)
 else()
-    include(FetchContent)
     FetchContent_Declare(plr-engine
         GIT_REPOSITORY https://github.com/Topxic/plr-engine.git
         GIT_TAG ${PLR_ENGINE_COMMIT})
     FetchContent_MakeAvailable(plr-engine)
     set(PLR_ENGINE_DIR ${plr-engine_SOURCE_DIR})
 endif()
+
+# 2D physics, at the commit of v3.2.0. Conan has only older versions.
+FetchContent_Declare(box2d
+    GIT_REPOSITORY https://github.com/erincatto/box2d.git
+    GIT_TAG 178495ba35695aefe9c321e569d2277f06db3b90)
+FetchContent_MakeAvailable(box2d)
 
 if(NOT EMSCRIPTEN)
     enable_testing()
@@ -43,13 +49,15 @@ function(add_game name)
     file(GLOB_RECURSE shaders RELATIVE ${dir}/shaders CONFIGURE_DEPENDS
          ${dir}/shaders/*.vert ${dir}/shaders/*.frag ${dir}/shaders/*.comp)
     add_executable(${name} ${dir}/main.cpp)
-    target_link_libraries(${name} PRIVATE plr::plr)
+    target_link_libraries(${name} PRIVATE plr::plr box2d::box2d)
     target_compile_options(${name} PRIVATE -Wall -Wextra)
 
     if(EMSCRIPTEN)
         target_compile_definitions(${name} PRIVATE GAME_DIR="/app")
-        plr_add_web_shaders(${name} MOUNT /app/shaders OUT ${CMAKE_CURRENT_BINARY_DIR}/${name}-web/shaders
-            SRC ${dir}/shaders INCLUDES ${dir}/shaders FILES ${shaders})
+        if(shaders)
+            plr_add_web_shaders(${name} MOUNT /app/shaders OUT ${CMAKE_CURRENT_BINARY_DIR}/${name}-web/shaders
+                SRC ${dir}/shaders INCLUDES ${dir}/shaders FILES ${shaders})
+        endif()
         set_target_properties(${name} PROPERTIES SUFFIX ".html")
         set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS ${PLR_ENGINE_DIR}/web/shell.html)
         target_link_options(${name} PRIVATE "SHELL:--shell-file ${PLR_ENGINE_DIR}/web/shell.html")
@@ -59,9 +67,12 @@ function(add_game name)
     target_compile_definitions(${name} PRIVATE GAME_DIR="${dir}")
     plr_add_shader_check(${name} SRC ${dir}/shaders INCLUDES ${dir}/shaders FILES ${shaders})
     plr_add_render_test(${name} APP ${name} FRAME 60 GOLDEN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden TIMEOUT 120)
+    if(EXISTS ${dir}/extra.cmake) # what only this game needs
+        include(${dir}/extra.cmake)
+    endif()
     if(EXISTS ${dir}/tests.cpp)
         add_executable(${name}_tests ${dir}/tests.cpp)
-        target_link_libraries(${name}_tests PRIVATE plr::plr doctest::doctest)
+        target_link_libraries(${name}_tests PRIVATE plr::plr box2d::box2d doctest::doctest)
         target_compile_definitions(${name}_tests PRIVATE DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN)
         target_compile_options(${name}_tests PRIVATE -Wall -Wextra)
         add_test(NAME ${name}_tests COMMAND ${name}_tests)
